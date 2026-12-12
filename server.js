@@ -17,6 +17,7 @@ const io = new Server(server, {
 const PORT = process.env.PORT || 3000;
 const MAX_HISTORY = 80;
 const MAX_MESSAGE_LEN = 800;
+const MAX_DATA_URL_LEN = 120000;
 
 // In-memory store per room (auto-cleaned when empty for a while)
 const rooms = new Map();
@@ -44,12 +45,21 @@ function getOrCreateRoom(roomId) {
   return rooms.get(roomId);
 }
 
+function sanitizeDataUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(raw)) {
+    return null;
+  }
+  return raw.length <= MAX_DATA_URL_LEN ? raw : null;
+}
+
 function getRoomUserList(room) {
   return Array.from(room.users.values()).map((u) => ({
     id: u.id,
     name: u.name,
     igHandle: u.igHandle,
-    catId: u.catId
+    catId: u.catId,
+    pfp: u.pfp || null
   }));
 }
 
@@ -76,6 +86,7 @@ io.on('connection', (socket) => {
     const name = String(payload.name || 'Mystery Kitty').trim().slice(0, 24) || 'Mystery Kitty';
     const igHandle = String(payload.igHandle || '').trim().replace(/^@+/, '').slice(0, 30);
     const catId = String(payload.catId || 'mochi').slice(0, 20);
+    const pfp = sanitizeDataUrl(payload.pfp);
 
     // Leave previous room if any
     if (currentRoomId && rooms.has(currentRoomId)) {
@@ -95,7 +106,7 @@ io.on('connection', (socket) => {
 
     currentRoomId = roomId;
     const room = getOrCreateRoom(roomId);
-    const user = { id: socket.id, name, igHandle, catId };
+    const user = { id: socket.id, name, igHandle, catId, pfp };
     room.users.set(socket.id, user);
     socket.join(roomId);
 
@@ -125,7 +136,18 @@ io.on('connection', (socket) => {
 
     const text = String(payload.text || '').trim().slice(0, MAX_MESSAGE_LEN);
     const sticker = payload.sticker ? String(payload.sticker).slice(0, 32) : null;
-    if (!text && !sticker) return;
+    const stickerImage = sanitizeDataUrl(payload.stickerImage);
+    const customAnim =
+      payload.customAnim && typeof payload.customAnim === 'object'
+        ? {
+            style: String(payload.customAnim.style || 'rain').slice(0, 20),
+            emoji: String(payload.customAnim.emoji || '🐾').slice(0, 12),
+            caption: String(payload.customAnim.caption || '').trim().slice(0, 32),
+            image: sanitizeDataUrl(payload.customAnim.image)
+          }
+        : null;
+
+    if (!text && !sticker && !stickerImage && !customAnim) return;
 
     const msg = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -133,9 +155,12 @@ io.on('connection', (socket) => {
       name: user.name,
       igHandle: user.igHandle,
       catId: user.catId,
+      pfp: user.pfp || null,
       text,
       sticker,
+      stickerImage,
       animHint: payload.animHint || null,
+      customAnim,
       reactions: {},
       ts: Date.now()
     };

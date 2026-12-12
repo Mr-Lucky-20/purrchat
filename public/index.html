@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="cream">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -26,13 +26,24 @@
       <p class="modal-sub">Pick your kitty persona &amp; chat with your IG friends</p>
 
       <form id="join-form" class="join-form">
-        <label class="field-label">Choose Your Cat</label>
+        <label class="field-label">Choose Your Cat or Upload Custom PFP</label>
         <div id="avatar-picker" class="avatar-picker"></div>
+
+        <div class="pfp-upload-row">
+          <div id="pfp-preview-wrap" class="pfp-preview-wrap hidden">
+            <img id="pfp-preview-img" src="" alt="Custom PFP preview" />
+            <button type="button" id="btn-clear-pfp" class="btn-clear-pfp" title="Remove custom PFP">✕</button>
+          </div>
+          <label class="btn-upload-pfp" for="input-pfp-file">
+            <span>📸 Upload Custom PFP</span>
+          </label>
+          <input id="input-pfp-file" type="file" accept="image/*" class="hidden" />
+        </div>
 
         <div class="field-row">
           <div class="field-group">
-            <label class="field-label" for="input-name">Nickname</label>
-            <input id="input-name" type="text" maxlength="24" placeholder="e.g. Mochi" required autocomplete="off" />
+            <label class="field-label" for="input-name">Username</label>
+            <input id="input-name" type="text" maxlength="24" placeholder="e.g. mochi_meow" required autocomplete="off" />
           </div>
           <div class="field-group">
             <label class="field-label" for="input-ig">Instagram (optional)</label>
@@ -93,9 +104,9 @@
       </div>
 
       <div class="sidebar-footer">
-        <button id="btn-theme-toggle" class="footer-btn" title="Switch Theme">
-          <span id="theme-icon">🌙</span>
-          <span id="theme-label">Night Purr</span>
+        <button id="btn-edit-profile" class="footer-btn" title="Edit Username & PFP">
+          <span>🐱</span>
+          <span>Edit Profile</span>
         </button>
         <button id="btn-sound-toggle" class="footer-btn" title="Toggle Meow Sounds">
           <span id="sound-icon">🔊</span>
@@ -137,13 +148,55 @@
         <span id="typing-text">Someone is kneading dough...</span>
       </div>
 
-      <!-- Cat Sticker & Quick Reaction Tray -->
+      <!-- Cat Sticker & Custom Animation Tray -->
       <div id="sticker-tray" class="sticker-tray hidden">
         <div class="tray-header">
-          <span>Cat Stickers &amp; Moods</span>
-          <button id="btn-close-tray" class="icon-btn-sm">✕</button>
+          <div class="tray-tabs">
+            <button type="button" class="tray-tab active" data-tab="stickers">😺 Stickers</button>
+            <button type="button" class="tray-tab" data-tab="custom-sticker">➕ Custom Sticker</button>
+            <button type="button" class="tray-tab" data-tab="custom-anim">✨ Custom Anim</button>
+          </div>
+          <button type="button" id="btn-close-tray" class="icon-btn-sm">✕</button>
         </div>
-        <div id="sticker-grid" class="sticker-grid"></div>
+
+        <div id="tab-stickers" class="tray-panel">
+          <div id="sticker-grid" class="sticker-grid"></div>
+        </div>
+
+        <div id="tab-custom-sticker" class="tray-panel hidden">
+          <div class="custom-creator">
+            <div class="creator-row">
+              <input id="custom-sticker-emoji" type="text" maxlength="8" placeholder="Emoji (e.g. 🐾)" />
+              <input id="custom-sticker-label" type="text" maxlength="14" placeholder="Label (e.g. Boop)" />
+              <button type="button" id="btn-save-emoji-sticker" class="btn-creator">Add</button>
+            </div>
+            <div class="creator-divider">or upload a custom image/GIF sticker</div>
+            <label class="btn-upload-sticker" for="input-custom-sticker-file">
+              🖼️ Upload Sticker Image
+            </label>
+            <input id="input-custom-sticker-file" type="file" accept="image/*" class="hidden" />
+          </div>
+        </div>
+
+        <div id="tab-custom-anim" class="tray-panel hidden">
+          <div class="custom-creator">
+            <div class="creator-row">
+              <select id="custom-anim-style">
+                <option value="rain">🌧️ Emoji Rain</option>
+                <option value="zoomies">💨 Zoomies Dash</option>
+                <option value="spin">🌀 Spin Burst</option>
+                <option value="bounce">🏀 Bounce Pop</option>
+                <option value="peekaboo">👀 Peek-a-Boo</option>
+              </select>
+              <input id="custom-anim-emoji" type="text" maxlength="8" placeholder="🐾" value="🐱" />
+            </div>
+            <div class="creator-row">
+              <input id="custom-anim-caption" type="text" maxlength="32" placeholder="Caption (e.g. MEOW POWER!)" />
+              <button type="button" id="btn-send-custom-anim" class="btn-creator">Play &amp; Send ✨</button>
+            </div>
+            <div id="saved-anims-list" class="saved-anims-list"></div>
+          </div>
+        </div>
       </div>
 
       <form id="chat-form" class="chat-composer" autocomplete="off">

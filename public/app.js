@@ -8,7 +8,7 @@
     { id: 'matcha', name: 'Matcha', color: '#c7f2d6', ear: '#52b788', face: '#eefcf3' }
   ];
 
-  const STICKERS = [
+  const DEFAULT_STICKERS = [
     { em: '😺', lbl: 'Happy', hint: 'peekaboo' },
     { em: '😹', lbl: 'LMAO', hint: 'zoomies' },
     { em: '😻', lbl: 'Love', hint: 'hearts' },
@@ -50,21 +50,78 @@
     `;
   }
 
+  function renderAvatarHtml(pfp, catId, size = 34) {
+    if (pfp) {
+      return `<img src="${pfp}" alt="PFP" class="user-pfp-img" />`;
+    }
+    return createCatSvg(catId, size);
+  }
+
+  function resizeImageFile(file, maxSize = 140, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let { width, height } = img;
+          if (width > height) {
+            if (width > maxSize) {
+              height = Math.round((height * maxSize) / width);
+              width = maxSize;
+            }
+          } else if (height > maxSize) {
+            width = Math.round((width * maxSize) / height);
+            height = maxSize;
+          }
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/webp', quality));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
   // ==================== STATE ====================
   let socket = null;
   let selfId = null;
   let currentRoom = getInitialRoomFromUrl();
   let selectedCatId = localStorage.getItem('purr_cat') || 'mochi';
+  let customPfp = localStorage.getItem('purr_pfp') || null;
   let soundEnabled = localStorage.getItem('purr_sound') !== 'off';
-  let currentTheme = localStorage.getItem('purr_theme') || 'cream';
+  let customStickers = loadJson('purr_custom_stickers', []);
+  let customAnims = loadJson('purr_custom_anims', [
+    { style: 'rain', emoji: '🐾', caption: 'Paw Rain!' },
+    { style: 'spin', emoji: '😻', caption: 'Purr Spin!' }
+  ]);
   let typingTimeout = null;
   let isTyping = false;
   let animCounter = 0;
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (_e) {
+      return fallback;
+    }
+  }
 
   // ==================== DOM ====================
   const joinModal = document.getElementById('join-modal');
   const joinForm = document.getElementById('join-form');
   const avatarPicker = document.getElementById('avatar-picker');
+  const inputPfpFile = document.getElementById('input-pfp-file');
+  const pfpPreviewWrap = document.getElementById('pfp-preview-wrap');
+  const pfpPreviewImg = document.getElementById('pfp-preview-img');
+  const btnClearPfp = document.getElementById('btn-clear-pfp');
+
   const inputName = document.getElementById('input-name');
   const inputIg = document.getElementById('input-ig');
   const inputRoom = document.getElementById('input-room');
@@ -96,9 +153,19 @@
   const stickerGrid = document.getElementById('sticker-grid');
   const btnCloseTray = document.getElementById('btn-close-tray');
 
-  const btnThemeToggle = document.getElementById('btn-theme-toggle');
-  const themeIcon = document.getElementById('theme-icon');
-  const themeLabel = document.getElementById('theme-label');
+  const trayTabs = document.querySelectorAll('.tray-tab');
+  const customStickerEmoji = document.getElementById('custom-sticker-emoji');
+  const customStickerLabel = document.getElementById('custom-sticker-label');
+  const btnSaveEmojiSticker = document.getElementById('btn-save-emoji-sticker');
+  const inputCustomStickerFile = document.getElementById('input-custom-sticker-file');
+
+  const customAnimStyle = document.getElementById('custom-anim-style');
+  const customAnimEmoji = document.getElementById('custom-anim-emoji');
+  const customAnimCaption = document.getElementById('custom-anim-caption');
+  const btnSendCustomAnim = document.getElementById('btn-send-custom-anim');
+  const savedAnimsList = document.getElementById('saved-anims-list');
+
+  const btnEditProfile = document.getElementById('btn-edit-profile');
   const btnSoundToggle = document.getElementById('btn-sound-toggle');
   const soundIcon = document.getElementById('sound-icon');
   const soundLabel = document.getElementById('sound-label');
@@ -119,22 +186,19 @@
     return `${window.location.origin}/r/${encodeURIComponent(roomId)}`;
   }
 
-  function applyTheme(theme) {
-    currentTheme = theme;
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('purr_theme', theme);
-    if (theme === 'night') {
-      themeIcon.textContent = '☀️';
-      themeLabel.textContent = 'Cream Café';
-    } else {
-      themeIcon.textContent = '🌙';
-      themeLabel.textContent = 'Night Purr';
-    }
-  }
-
   function applySoundUI() {
     soundIcon.textContent = soundEnabled ? '🔊' : '🔇';
     soundLabel.textContent = soundEnabled ? 'Sounds On' : 'Muted';
+  }
+
+  function updatePfpPreviewUI() {
+    if (customPfp) {
+      pfpPreviewImg.src = customPfp;
+      pfpPreviewWrap.classList.remove('hidden');
+    } else {
+      pfpPreviewImg.src = '';
+      pfpPreviewWrap.classList.add('hidden');
+    }
   }
 
   function showToast(text) {
@@ -151,11 +215,14 @@
     CAT_AVATARS.forEach((cat) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `avatar-option${cat.id === selectedCatId ? ' selected' : ''}`;
+      btn.className = `avatar-option${!customPfp && cat.id === selectedCatId ? ' selected' : ''}`;
       btn.innerHTML = `${createCatSvg(cat.id, 38)}<span>${cat.name}</span>`;
       btn.addEventListener('click', () => {
         selectedCatId = cat.id;
+        customPfp = null;
+        localStorage.removeItem('purr_pfp');
         localStorage.setItem('purr_cat', cat.id);
+        updatePfpPreviewUI();
         renderAvatarPicker();
       });
       avatarPicker.appendChild(btn);
@@ -164,17 +231,23 @@
 
   function renderStickers() {
     stickerGrid.innerHTML = '';
-    STICKERS.forEach((st) => {
+    const allStickers = [...DEFAULT_STICKERS, ...customStickers];
+    allStickers.forEach((st) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sticker-item';
-      btn.innerHTML = `<span class="em">${st.em}</span><span class="lbl">${st.lbl}</span>`;
+      if (st.image) {
+        btn.innerHTML = `<img src="${st.image}" alt="${escapeHtml(st.lbl)}" style="width:36px;height:36px;object-fit:cover;border-radius:8px" /><span class="lbl">${escapeHtml(st.lbl)}</span>`;
+      } else {
+        btn.innerHTML = `<span class="em">${escapeHtml(st.em)}</span><span class="lbl">${escapeHtml(st.lbl)}</span>`;
+      }
       btn.addEventListener('click', () => {
         if (!socket) return;
         socket.emit('send-message', {
           text: '',
-          sticker: st.em,
-          animHint: st.hint
+          sticker: st.image ? null : st.em,
+          stickerImage: st.image || null,
+          animHint: st.hint || 'hearts'
         });
         stickerTray.classList.add('hidden');
       });
@@ -182,19 +255,127 @@
     });
   }
 
+  function renderSavedAnims() {
+    savedAnimsList.innerHTML = '';
+    customAnims.forEach((anim) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'saved-anim-chip';
+      btn.textContent = `${anim.emoji} ${anim.caption || anim.style}`;
+      btn.addEventListener('click', () => {
+        if (!socket) return;
+        socket.emit('send-message', {
+          text: anim.caption ? `✨ ${anim.caption}` : '',
+          sticker: anim.emoji,
+          customAnim: anim
+        });
+        stickerTray.classList.add('hidden');
+      });
+      savedAnimsList.appendChild(btn);
+    });
+  }
+
   // Restore saved profile values
   inputName.value = localStorage.getItem('purr_name') || '';
   inputIg.value = localStorage.getItem('purr_ig') || '';
   inputRoom.value = currentRoom;
-  applyTheme(currentTheme);
   applySoundUI();
+  updatePfpPreviewUI();
   renderAvatarPicker();
   renderStickers();
+  renderSavedAnims();
+
+  inputPfpFile.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      customPfp = await resizeImageFile(file, 128, 0.8);
+      localStorage.setItem('purr_pfp', customPfp);
+      updatePfpPreviewUI();
+      renderAvatarPicker();
+      showToast('📸 Custom PFP ready!');
+    } catch (_err) {
+      showToast('Could not load that image');
+    }
+    inputPfpFile.value = '';
+  });
+
+  btnClearPfp.addEventListener('click', () => {
+    customPfp = null;
+    localStorage.removeItem('purr_pfp');
+    updatePfpPreviewUI();
+    renderAvatarPicker();
+  });
 
   btnRandomRoom.addEventListener('click', () => {
     const pick = CUTE_ROOM_NAMES[Math.floor(Math.random() * CUTE_ROOM_NAMES.length)];
     const suffix = Math.floor(10 + Math.random() * 89);
     inputRoom.value = `${pick}-${suffix}`;
+  });
+
+  // Tray Tabs
+  trayTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      trayTabs.forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      document.querySelectorAll('.tray-panel').forEach((p) => p.classList.add('hidden'));
+      document.getElementById(`tab-${tab.dataset.tab}`).classList.remove('hidden');
+    });
+  });
+
+  btnSaveEmojiSticker.addEventListener('click', () => {
+    const em = customStickerEmoji.value.trim();
+    const lbl = customStickerLabel.value.trim() || 'Custom';
+    if (!em) {
+      showToast('Enter an emoji for your sticker!');
+      return;
+    }
+    customStickers.push({ em, lbl, hint: 'hearts' });
+    if (customStickers.length > 24) customStickers.shift();
+    localStorage.setItem('purr_custom_stickers', JSON.stringify(customStickers));
+    customStickerEmoji.value = '';
+    customStickerLabel.value = '';
+    renderStickers();
+    trayTabs[0].click();
+    showToast('➕ Custom sticker added!');
+  });
+
+  inputCustomStickerFile.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const imgUrl = await resizeImageFile(file, 160, 0.82);
+      const lbl = (file.name || 'Sticker').split('.')[0].slice(0, 10);
+      customStickers.push({ image: imgUrl, lbl, hint: 'hearts' });
+      if (customStickers.length > 24) customStickers.shift();
+      localStorage.setItem('purr_custom_stickers', JSON.stringify(customStickers));
+      renderStickers();
+      trayTabs[0].click();
+      showToast('🖼️ Custom image sticker added!');
+    } catch (_err) {
+      showToast('Could not load sticker image');
+    }
+    inputCustomStickerFile.value = '';
+  });
+
+  btnSendCustomAnim.addEventListener('click', () => {
+    if (!socket) return;
+    const anim = {
+      style: customAnimStyle.value,
+      emoji: customAnimEmoji.value.trim() || '🐾',
+      caption: customAnimCaption.value.trim()
+    };
+    customAnims.unshift(anim);
+    if (customAnims.length > 8) customAnims.pop();
+    localStorage.setItem('purr_custom_anims', JSON.stringify(customAnims));
+    renderSavedAnims();
+
+    socket.emit('send-message', {
+      text: anim.caption ? `✨ ${anim.caption}` : '',
+      sticker: anim.emoji,
+      customAnim: anim
+    });
+    stickerTray.classList.add('hidden');
   });
 
   // ==================== SOUND SYNTH ====================
@@ -226,6 +407,7 @@
 
   // ==================== FUNNY & CUTE CAT ANIMATIONS ====================
   function pickAnimationType(msg) {
+    if (msg.customAnim) return 'custom';
     if (msg.animHint) return msg.animHint;
     const text = (msg.text || '').toLowerCase();
     if (/\b(hi|hey|hello|heyy|sup|yo|meow)\b/.test(text)) return 'peekaboo';
@@ -252,8 +434,68 @@
     return el;
   }
 
+  function playCustomAnimation(anim, catId) {
+    const emoji = escapeHtml(anim.emoji || '🐾');
+    const captionHtml = anim.caption
+      ? `<span class="anim-caption" style="position:static">${escapeHtml(anim.caption)}</span>`
+      : '';
+
+    switch (anim.style) {
+      case 'rain': {
+        for (let i = 0; i < 12; i++) {
+          setTimeout(() => {
+            const drop = spawnElement('anim-rain-drop', emoji, 2300);
+            drop.style.left = `${5 + Math.random() * 90}vw`;
+          }, i * 110);
+        }
+        if (captionHtml) {
+          spawnElement('anim-bounce-pop', captionHtml, 2100);
+        }
+        break;
+      }
+      case 'spin': {
+        spawnElement(
+          'anim-spin-burst',
+          `<div style="font-size:3.2rem">${emoji}</div>${captionHtml}`,
+          2100
+        );
+        break;
+      }
+      case 'bounce': {
+        spawnElement(
+          'anim-bounce-pop',
+          `<div style="font-size:3.2rem">${emoji}</div>${captionHtml}`,
+          2150
+        );
+        break;
+      }
+      case 'peekaboo': {
+        spawnElement(
+          'anim-peekaboo',
+          `${captionHtml || '<span class="anim-caption" style="position:static;margin-bottom:4px">Peek-a-mew!</span>'}<div style="font-size:3.5rem">${emoji}</div>`,
+          2450
+        );
+        break;
+      }
+      case 'zoomies':
+      default: {
+        spawnElement(
+          'anim-zoomies',
+          `<span style="font-size:2.6rem">${emoji}</span>${createCatSvg(catId || 'mochi', 50)}${captionHtml}`,
+          2000
+        );
+        break;
+      }
+    }
+  }
+
   function triggerCatAnimation(msg) {
     const type = pickAnimationType(msg);
+    if (type === 'custom' && msg.customAnim) {
+      playCustomAnimation(msg.customAnim, msg.catId);
+      return;
+    }
+
     const catSvg = createCatSvg(msg.catId || 'mochi', 58);
 
     switch (type) {
@@ -383,7 +625,7 @@
 
     const avatar = document.createElement('div');
     avatar.className = 'msg-avatar';
-    avatar.innerHTML = createCatSvg(msg.catId, 32);
+    avatar.innerHTML = renderAvatarHtml(msg.pfp, msg.catId, 32);
 
     const content = document.createElement('div');
     content.className = 'msg-content';
@@ -392,7 +634,7 @@
     meta.className = 'msg-meta';
     const authorSpan = document.createElement('span');
     authorSpan.className = 'msg-author';
-    authorSpan.textContent = isSelf ? 'You' : msg.name;
+    authorSpan.textContent = isSelf ? `${msg.name} (You)` : msg.name;
     meta.appendChild(authorSpan);
 
     if (msg.igHandle) {
@@ -419,6 +661,13 @@
 
     const bubble = document.createElement('div');
     bubble.className = 'msg-bubble';
+    if (msg.stickerImage) {
+      const img = document.createElement('img');
+      img.className = 'msg-sticker-img';
+      img.src = msg.stickerImage;
+      img.alt = 'Custom sticker';
+      bubble.appendChild(img);
+    }
     if (msg.sticker) {
       const st = document.createElement('div');
       st.className = 'msg-sticker';
@@ -464,7 +713,8 @@
         name,
         igHandle,
         roomId,
-        catId: selectedCatId
+        catId: selectedCatId,
+        pfp: customPfp
       });
     });
 
@@ -476,7 +726,6 @@
       headerRoomName.textContent = `#${currentRoom}`;
       inviteUrlDisplay.textContent = inviteUrl;
 
-      // Clear old messages except welcome banner
       const welcome = messagesContainer.querySelector('.welcome-banner');
       messagesContainer.innerHTML = '';
       if (welcome) messagesContainer.appendChild(welcome);
@@ -534,7 +783,7 @@
       const li = document.createElement('li');
       li.className = 'user-item';
       li.innerHTML = `
-        <div>${createCatSvg(u.catId, 34)}</div>
+        <div class="user-avatar-box">${renderAvatarHtml(u.pfp, u.catId, 32)}</div>
         <div class="user-item-info">
           <div class="user-item-name">${escapeHtml(u.name)}${u.id === selfId ? ' (You)' : ''}</div>
           ${u.igHandle ? `<div class="user-item-ig">@${escapeHtml(u.igHandle)}</div>` : ''}
@@ -641,8 +890,9 @@
     }
   });
 
-  btnThemeToggle.addEventListener('click', () => {
-    applyTheme(currentTheme === 'cream' ? 'night' : 'cream');
+  btnEditProfile.addEventListener('click', () => {
+    closeSidebar();
+    joinModal.classList.remove('hidden');
   });
 
   btnSoundToggle.addEventListener('click', () => {
