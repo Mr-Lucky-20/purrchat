@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cream">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>PurrChat — Cute Cat Messaging</title>
+  <meta name="description" content="A cute cat-themed real-time chat room to invite your Instagram friends!" />
+  <meta name="theme-color" content="#ff9eb5" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Join / Profile Modal -->
+  <div id="join-modal" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-cat-ears">
+        <span class="ear left"></span>
+        <span class="ear right"></span>
+      </div>
+      <div class="modal-logo">
+        <span class="logo-badge">🐾 PurrChat</span>
+      </div>
+      <h1>Hop into the Cat Lounge!</h1>
+      <p class="modal-sub">Pick your kitty persona &amp; chat with your IG friends</p>
+
+      <form id="join-form" class="join-form">
+        <label class="field-label">Choose Your Cat</label>
+        <div id="avatar-picker" class="avatar-picker"></div>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="input-name">Nickname</label>
+            <input id="input-name" type="text" maxlength="24" placeholder="e.g. Mochi" required autocomplete="off" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-ig">Instagram (optional)</label>
+            <input id="input-ig" type="text" maxlength="30" placeholder="@yourhandle" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="input-room">Room Code</label>
+          <div class="room-input-wrap">
+            <input id="input-room" type="text" maxlength="32" placeholder="meow-lounge" autocomplete="off" />
+            <button type="button" id="btn-random-room" class="btn-soft" title="Generate cute room name">🎲</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary">
+          <span>Enter Chat Room</span>
+          <span class="paw-icon">🐾</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="app-shell">
+    <!-- Mobile Drawer Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Sidebar (Online Cats + IG Invite) -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-icon">🐱</span>
+          <div>
+            <div class="brand-title">PurrChat</div>
+            <div class="brand-sub">Cat Café Lounge</div>
+          </div>
+        </div>
+        <button id="btn-close-sidebar" class="icon-btn mobile-only" aria-label="Close menu">✕</button>
+      </div>
+
+      <div class="invite-card">
+        <div class="invite-title">Invite IG Friends 💌</div>
+        <p class="invite-desc">Share this link in your Instagram DM, Close Friends, or Story!</p>
+        <div class="invite-url-box" id="invite-url-display">...</div>
+        <div class="invite-actions">
+          <button id="btn-copy-invite" class="btn-invite primary">Copy Link</button>
+          <button id="btn-share-invite" class="btn-invite secondary">Share</button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-header">
+          <span>Online Kitties</span>
+          <span id="online-count-badge" class="pill-count">0</span>
+        </div>
+        <ul id="users-list" class="users-list"></ul>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="btn-theme-toggle" class="footer-btn" title="Switch Theme">
+          <span id="theme-icon">🌙</span>
+          <span id="theme-label">Night Purr</span>
+        </button>
+        <button id="btn-sound-toggle" class="footer-btn" title="Toggle Meow Sounds">
+          <span id="sound-icon">🔊</span>
+          <span id="sound-label">Sounds On</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Chat Main Panel -->
+    <main class="chat-main">
+      <header class="chat-header">
+        <div class="header-left">
+          <button id="btn-open-sidebar" class="icon-btn mobile-only" aria-label="Open menu">☰</button>
+          <div class="room-pill">
+            <span class="room-dot"></span>
+            <span id="header-room-name">#meow-lounge</span>
+          </div>
+          <span id="header-online-mini" class="online-mini">1 cat</span>
+        </div>
+        <div class="header-right">
+          <button id="btn-header-invite" class="btn-header-invite" title="Copy Invite Link">
+            <span>Invite IG</span>
+            <span>🔗</span>
+          </button>
+        </div>
+      </header>
+
+      <section id="messages-container" class="messages-container" aria-live="polite">
+        <div class="welcome-banner">
+          <div class="welcome-cat">🐾</div>
+          <div class="welcome-text">
+            <strong>Meow-come!</strong> Send a message to trigger a funny cat animation!
+          </div>
+        </div>
+      </section>
+
+      <div id="typing-indicator" class="typing-indicator hidden">
+        <span class="typing-dots"><span></span><span></span><span></span></span>
+        <span id="typing-text">Someone is kneading dough...</span>
+      </div>
+
+      <!-- Cat Sticker & Quick Reaction Tray -->
+      <div id="sticker-tray" class="sticker-tray hidden">
+        <div class="tray-header">
+          <span>Cat Stickers &amp; Moods</span>
+          <button id="btn-close-tray" class="icon-btn-sm">✕</button>
+        </div>
+        <div id="sticker-grid" class="sticker-grid"></div>
+      </div>
+
+      <form id="chat-form" class="chat-composer" autocomplete="off">
+        <button type="button" id="btn-sticker-toggle" class="composer-btn sticker-btn" title="Cat Stickers">😺</button>
+        <input
+          id="message-input"
+          type="text"
+          maxlength="800"
+          placeholder="Meow something cute..."
+          enterkeyhint="send"
+        />
+        <button type="submit" id="btn-send" class="composer-btn send-btn" title="Send">
+          <span>🐾</span>
+        </button>
+      </form>
+    </main>
+  </div>
+
+  <!-- Funny & Cute Cat Animation Stage (Overlay above chat, pointer-events: none) -->
+  <div id="animation-stage" class="animation-stage" aria-hidden="true"></div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
